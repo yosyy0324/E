@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>避けるボールゲーム（横から敵＋難易度UP）</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #222;
+  }
+  canvas {
+    display: block;
+    background: #111;
+    touch-action: none; /* タッチスクロール無効 */
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// フル画面設定
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+const player = { x: canvas.width / 2, y: canvas.height * 0.8, r: 15 };
+let enemies = [];
+let items = [];
+let score = 0;
+let gameOver = false;
+let enemySpeed = 2;
+let spawnRate = 0.02; // 敵出現確率
+let itemRate = 0.0008; // アイテム出現確率（低く）
+let invincible = false;
+let invincibleTimer = 0;
+
+// タッチ移動（指の真下に移動）
+canvas.addEventListener("touchmove", e => {
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  player.x = touch.clientX - rect.left;
+  player.y = touch.clientY - rect.top;
+});
+
+// 敵生成（方向付き）
+function createEnemy() {
+  const r = Math.random() * 15 + 10;
+  const direction = Math.floor(Math.random() * 3); // 0=上, 1=左, 2=右
+  let x, y, vx = 0, vy = 0;
+
+  if (direction === 0) { // 上から
+    x = Math.random() * (canvas.width - r * 2) + r;
+    y = -r;
+    vy = enemySpeed;
+  } else if (direction === 1) { // 左から
+    x = -r;
+    y = Math.random() * (canvas.height - r * 2) + r;
+    vx = enemySpeed;
+  } else { // 右から
+    x = canvas.width + r;
+    y = Math.random() * (canvas.height - r * 2) + r;
+    vx = -enemySpeed;
+  }
+  enemies.push({ x, y, r, vx, vy });
+}
+
+// アイテム生成（上から）
+function createItem() {
+  const r = 10;
+  const x = Math.random() * (canvas.width - r * 2) + r;
+  items.push({ x, y: -r, r, speed: 2 });
+}
+
+function update() {
+  if (gameOver) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // プレイヤー描画
+  ctx.fillStyle = invincible ? "lime" : "cyan";
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 敵出現
+  if (Math.random() < spawnRate) createEnemy();
+  // アイテム出現
+  if (Math.random() < itemRate) createItem();
+
+  // 敵描画＆移動
+  ctx.fillStyle = "red";
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    e.x += e.vx || 0;
+    e.y += e.vy || 0;
+
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 当たり判定
+    const dx = player.x - e.x;
+    const dy = player.y - e.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < player.r + e.r && !invincible) {
+      gameOver = true;
+    }
+
+    // 画面外削除
+    if (e.x + e.r < 0 || e.x - e.r > canvas.width || e.y - e.r > canvas.height) {
+      enemies.splice(i, 1);
+      score++;
+    }
+  }
+
+  // アイテム描画＆移動
+  ctx.fillStyle = "gold";
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    it.y += it.speed;
+    ctx.beginPath();
+    ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 取得判定
+    const dx = player.x - it.x;
+    const dy = player.y - it.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < player.r + it.r) {
+      invincible = true;
+      invincibleTimer = 300; // 約5秒
+      items.splice(i, 1);
+      continue;
+    }
+
+    // 画面外削除
+    if (it.y - it.r > canvas.height) {
+      items.splice(i, 1);
+    }
+  }
+
+  // 無敵時間管理
+  if (invincible) {
+    invincibleTimer--;
+    if (invincibleTimer <= 0) {
+      invincible = false;
+    }
+  }
+
+  // スコア表示
+  ctx.fillStyle = "white";
+  ctx.font = "20px Arial";
+  ctx.fillText("Score: " + score, 10, 30);
+  if (invincible) {
+    ctx.fillText("INVINCIBLE!", 10, 60);
+  }
+
+  if (gameOver) {
+    ctx.fillStyle = "yellow";
+    ctx.font = "40px Arial";
+    ctx.fillText("GAME OVER", canvas.width / 2 - 100, canvas.height / 2);
+  }
+}
+
+// 難易度アップ（20秒ごと）
+setInterval(() => {
+  if (!gameOver) {
+    enemySpeed += 0.3;  // 敵スピードアップ
+    spawnRate += 0.002; // 出現率アップ
+  }
+}, 20000);
+
+function loop() {
+  update();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
